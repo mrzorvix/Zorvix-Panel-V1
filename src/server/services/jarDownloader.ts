@@ -137,7 +137,7 @@ export const downloadJar = async (type: string, version: string, destPath: strin
     // Default: Paper server (with Purpur & Spigot high-speed fallback mirrors)
     try {
       const paperApiHeaders = {
-        "User-Agent": "Zorvix-Panel/2.0 (https://github.com/mrzorvixofficial-bit/Zorvix-Panel)",
+        "User-Agent": "Zorvix-Panel/1.0 (https://github.com/mrzorvixofficial-bit/Zorvix-Panel-V1)",
         "Accept": "application/json"
       };
 

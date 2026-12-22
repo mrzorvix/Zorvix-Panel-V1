@@ -1,8 +1,8 @@
 version: '3.8'
 services:
-  jtg-main:
+  zorvix-main:
     build: .
-    container_name: jtg-main
+    container_name: zorvix-main
     restart: unless-stopped
     ports:
       - "6767:6767"
@@ -10,19 +10,22 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=6767
+      - FORCE_MAIN_PANEL=true
+      - DEFAULT_RUNTIME=docker
       - ENABLE_DOCKER=true
       - DOCKER_SOCKET_PATH=/var/run/docker.sock
-      - JTG_HOST_DATA_PATH=${PWD}/.data
-      - JTG_OWNER_USER=${JTG_OWNER_USER:-}
-      - JTG_OWNER_PASS=${JTG_OWNER_PASS:-}
+      - ZORVIX_HOST_DATA_PATH=${PWD}/.data
+      - ZORVIX_OWNER_EMAIL=${ZORVIX_OWNER_EMAIL:-}
+      - ZORVIX_OWNER_USER=${ZORVIX_OWNER_USER:-}
+      - ZORVIX_OWNER_PASS=${ZORVIX_OWNER_PASS:-}
     volumes:
       - ./.data:/app/.data
       - ./backups:/app/backups
       - /var/run/docker.sock:/var/run/docker.sock
 
-  jtg-admin:
+  zorvix-dev:
     build: .
-    container_name: jtg-admin
+    container_name: zorvix-dev
     restart: unless-stopped
     command: npm run dev
     ports:
@@ -31,11 +34,13 @@ services:
     environment:
       - NODE_ENV=development
       - PORT=3000
+      - DEFAULT_RUNTIME=docker
       - ENABLE_DOCKER=true
       - DOCKER_SOCKET_PATH=/var/run/docker.sock
-      - JTG_HOST_DATA_PATH=${PWD}/.data
-      - JTG_OWNER_USER=${JTG_OWNER_USER:-}
-      - JTG_OWNER_PASS=${JTG_OWNER_PASS:-}
+      - ZORVIX_HOST_DATA_PATH=${PWD}/.data
+      - ZORVIX_OWNER_EMAIL=${ZORVIX_OWNER_EMAIL:-}
+      - ZORVIX_OWNER_USER=${ZORVIX_OWNER_USER:-}
+      - ZORVIX_OWNER_PASS=${ZORVIX_OWNER_PASS:-}
     volumes:
       - ./.data:/app/.data
       - ./backups:/app/backups

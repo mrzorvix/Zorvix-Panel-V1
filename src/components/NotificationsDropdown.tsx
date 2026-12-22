@@ -47,7 +47,7 @@ export default function NotificationsDropdown() {
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
     try {
-      const saved = localStorage.getItem("zorvix_notifications") || localStorage.getItem("jtg_notifications");
+      const saved = localStorage.getItem("zorvix_notifications");
       return saved ? JSON.parse(saved) : DEFAULT_NOTIFICATIONS;
     } catch {
       return DEFAULT_NOTIFICATIONS;

@@ -12,7 +12,7 @@ export const requireAdmin = async (req: Request, res: Response, next: NextFuncti
   const token = authHeader.split(" ")[1];
 
   // API Key Authentication
-  if (token.startsWith("zorvix-") || token.startsWith("zorvix_") || token.startsWith("jtg-") || token.startsWith("jtg_")) {
+  if (token.startsWith("zorvix-") || token.startsWith("zorvix_")) {
     try {
       const { readJSON, writeJSON } = await import("../services/db.js");
       const apiKeys = await readJSON("api_keys.json") || [];
@@ -96,7 +96,7 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
   }
 
   // API Key Authentication
-  if (token.startsWith("zorvix-") || token.startsWith("zorvix_") || token.startsWith("jtg-") || token.startsWith("jtg_")) {
+  if (token.startsWith("zorvix-") || token.startsWith("zorvix_")) {
     try {
       const { readJSON, writeJSON } = await import("../services/db.js");
       const apiKeys = await readJSON("api_keys.json") || [];

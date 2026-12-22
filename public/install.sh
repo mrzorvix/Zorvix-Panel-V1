@@ -6,7 +6,7 @@
 set -euo pipefail
 
 APP_DIR="/opt/zorvix-panel"
-REPO_URL="${ZORVIX_REPO_URL:-https://github.com/mrzorvixofficial-bit/Zorvix-Panel.git}"
+REPO_URL="${ZORVIX_REPO_URL:-https://github.com/mrzorvixofficial-bit/Zorvix-Panel-V1.git}"
 
 echo "============================================"
 echo "     Zorvix Panel v1 — Ubuntu Installer     "

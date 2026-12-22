@@ -1,15 +1,16 @@
 module.exports = {
   apps: [
     {
-      name: "jtg-main",
-      script: "npm",
-      args: "start",
+      name: "zorvix-panel",
+      script: "npx",
+      args: "tsx server.ts",
       instances: 1,
       autorestart: true,
       watch: false,
       max_memory_restart: "1G",
       env: {
         NODE_ENV: "production",
+        FORCE_MAIN_PANEL: "true",
         PORT: 6767,
         DEFAULT_RUNTIME: "docker",
         ENABLE_DOCKER: "true",
@@ -17,7 +18,7 @@ module.exports = {
       }
     },
     {
-      name: "jtg-admin",
+      name: "zorvix-dev",
       script: "npm",
       args: "run dev",
       instances: 1,

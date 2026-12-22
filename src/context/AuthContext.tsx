@@ -6,7 +6,7 @@ export const AuthContext = createContext<any>(null);
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<any>(null);
   const [token, setToken] = useState<string | null>(
-    localStorage.getItem("zorvix_token") || localStorage.getItem("jtg_token")
+    localStorage.getItem("zorvix_token")
   );
   const [loading, setLoading] = useState(true);
 
@@ -19,7 +19,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }).catch(() => {
         setToken(null);
         localStorage.removeItem("zorvix_token");
-        localStorage.removeItem("jtg_token");
         setUser(null);
         setLoading(false);
       });
@@ -36,7 +35,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           setToken(null);
           setUser(null);
           localStorage.removeItem("zorvix_token");
-          localStorage.removeItem("jtg_token");
           delete axios.defaults.headers.common["Authorization"];
         }
         return Promise.reject(error);
@@ -49,14 +47,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setToken(token);
     setUser(user);
     localStorage.setItem("zorvix_token", token);
-    localStorage.removeItem("jtg_token");
   };
 
   const logout = () => {
     setToken(null);
     setUser(null);
     localStorage.removeItem("zorvix_token");
-    localStorage.removeItem("jtg_token");
     delete axios.defaults.headers.common["Authorization"];
   };
 
@@ -64,9 +60,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       const res = await axios.get("/api/auth/me");
       setUser(res.data.user);
-    } catch (e) {
-      // ignore
-    }
+    } catch {}
   };
 
   const updateUser = (updatedFields: any) => {

@@ -253,7 +253,7 @@ export const getDocker = async (nodeId?: string): Promise<Docker> => {
 
 export const resolveHostDataDir = async (dockerInstance?: any): Promise<string> => {
   // 1. If explicitly configured with valid host path (and not unexpanded literal ${PWD})
-  const envHost = process.env.JTG_HOST_DATA_PATH;
+  const envHost = process.env.ZORVIX_HOST_DATA_PATH;
   if (envHost && !envHost.includes("${PWD}") && envHost !== "/app/.data" && path.isAbsolute(envHost)) {
     return envHost;
   }
@@ -265,11 +265,9 @@ export const resolveHostDataDir = async (dockerInstance?: any): Promise<string> 
       const candidates = [
         process.env.HOSTNAME || os.hostname(),
         "zorvix-main",
+        "zorvix-dev",
         "zorvix-admin",
-        "zorvix-panel",
-        "jtg-main",
-        "jtg-admin",
-        "jtg-panel"
+        "zorvix-panel"
       ];
       for (const name of candidates) {
         if (!name) continue;
@@ -488,7 +486,7 @@ export const createServerContainer = async (serverData: any, nodeId?: string) =>
   const serverDir = path.join(process.cwd(), ".data", "servers", serverData.id);
   const hostDataDir = await resolveHostDataDir(docker);
   const hostServerDir = path.join(hostDataDir, "servers", serverData.id);
-  const containerBindPath = isLocal ? hostServerDir : `/opt/jtg-panel-node/servers/${serverData.id}`;
+  const containerBindPath = isLocal ? hostServerDir : `/opt/zorvix-node/servers/${serverData.id}`;
   await fs.ensureDir(serverDir);
 
   // For Minecraft servers, ensure eula.txt, server.properties and server.jar are in place
@@ -742,7 +740,7 @@ export const startContainer = async (containerId: string, nodeId?: string) => {
     try {
       const inspectInfo = await container.inspect().catch(() => null);
       if (inspectInfo && inspectInfo.Config && inspectInfo.Config.Env) {
-        const sId = containerId.replace("zorvix-server-", "").replace("jtg-server-", "").replace("mock-container-id-", "");
+        const sId = containerId.replace("zorvix-server-", "").replace("mock-container-id-", "");
         const propsPath = path.join(process.cwd(), ".data", "servers", sId, "server.properties");
         if (fs.existsSync(propsPath)) {
           const content = await fs.readFile(propsPath, "utf-8");
@@ -790,7 +788,7 @@ export const startContainer = async (containerId: string, nodeId?: string) => {
         }
       }
       console.warn(`[Docker] Falling back to sandbox mode for ${containerId}`);
-      const id = containerId.replace("mock-container-id-", "").replace("zorvix-server-", "").replace("jtg-server-", "");
+      const id = containerId.replace("mock-container-id-", "").replace("zorvix-server-", "");
       mockState[id] = true;
       mockStartedAt[id] = new Date().toISOString();
       panelEvents.emit("log", id, `[System] Server started in fallback mode (Docker daemon unreachable: ${errStr}).\r\n`);
@@ -819,7 +817,7 @@ export const stopContainer = async (containerId: string, nodeId?: string) => {
       return;
     }
     if (errStr.includes("ECONNREFUSED") || errStr.includes("docker.sock")) {
-      const id = containerId.replace("mock-container-id-", "").replace("zorvix-server-", "").replace("jtg-server-", "");
+      const id = containerId.replace("mock-container-id-", "").replace("zorvix-server-", "");
       mockState[id] = false;
       delete mockStartedAt[id];
       return;
@@ -848,7 +846,7 @@ export const killContainer = async (containerId: string, nodeId?: string) => {
       return;
     }
     if (errStr.includes("ECONNREFUSED") || errStr.includes("docker.sock")) {
-      const id = containerId.replace("mock-container-id-", "").replace("zorvix-server-", "").replace("jtg-server-", "");
+      const id = containerId.replace("mock-container-id-", "").replace("zorvix-server-", "");
       mockState[id] = false;
       delete mockStartedAt[id];
       return;
@@ -891,7 +889,7 @@ export const restartContainer = async (containerId: string, nodeId?: string) => 
           return;
         } catch (_) {}
       }
-      const id = containerId.replace("mock-container-id-", "").replace("zorvix-server-", "").replace("jtg-server-", "");
+      const id = containerId.replace("mock-container-id-", "").replace("zorvix-server-", "");
       mockState[id] = true;
       mockStartedAt[id] = new Date().toISOString();
       panelEvents.emit("log", id, `[System] Server restarted in fallback mode (Docker unreachable).\r\n`);
@@ -937,7 +935,7 @@ export const getContainerStatus = async (containerId: string, nodeId?: string) =
   } catch (e: any) {
     const msg = String(e?.message || e);
     if (msg.includes("ECONNREFUSED") || msg.includes("docker.sock")) {
-      const id = (containerId || "").replace("zorvix-server-", "").replace("jtg-server-", "");
+      const id = (containerId || "").replace("zorvix-server-", "");
       const isRunning = mockState[id] || false;
       return { State: { Running: isRunning, Status: isRunning ? "running" : "exited", StartedAt: isRunning ? (mockStartedAt[id] || new Date().toISOString()) : null } };
     }
