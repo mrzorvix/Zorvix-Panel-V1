@@ -4,19 +4,29 @@ A modern Minecraft & app server management panel built for multi-VPS Docker depl
 
 **Repository:** https://github.com/mrzorvixofficial-bit/Zorvix-Panel-V1
 
-## 1-Click Panel Installation (Ubuntu)
+## 1-Click Panel Installation (Ubuntu VPS)
 
 Run this on a fresh Ubuntu 20.04 / 22.04 / 24.04 VPS (as root / sudo):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mrzorvixofficial-bit/Zorvix-Panel-V1/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/mrzorvixofficial-bit/Zorvix-Panel-V1/main/install.sh -o /tmp/zorvix-install.sh && sudo bash /tmp/zorvix-install.sh
 ```
 
-During installation, the script will prompt once for:
-- **Panel Port** (default: `6767`)
+Inside **GitHub Codespaces** (already inside the repo folder):
+
+```bash
+bash install.sh
+```
+
+Port **`6767`** is pre-configured in `.devcontainer/devcontainer.json` so Codespaces automatically forwards it.
+
+During installation, the script will prompt one-by-one in your console for:
+- **Wanna install panel? (yes/no)**
 - **Admin Email**
 - **Admin Username**
-- **Admin Password**
+- **Admin Password** (with confirm)
+- **Panel Port** (default: `6767`)
+- **Domain** (optional, e.g. `panel.yourdomain.com` — leave blank for localhost / VPS IP; on Ubuntu VPS this auto-sets Nginx + free SSL)
 
 > Only the account created during installation gets **Owner / Admin** privileges. Registered users always receive the standard `user` role.
 
@@ -26,10 +36,10 @@ Zorvix Panel does not use a built-in local node. You can connect unlimited separ
 
 1. Sign in to Zorvix Panel as Owner/Admin.
 2. Open **Nodes** and click **Create Node**.
-3. Run the generated command on your target Ubuntu VPS (using either the panel URL or GitHub raw URL):
+3. Run the generated command on your target Ubuntu VPS:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/mrzorvixofficial-bit/Zorvix-Panel-V1/main/public/node.sh | sudo bash -s -- --panel "<PANEL_URL>" --id "<NODE_ID>" --token "<NODE_TOKEN>" --port 6768
+curl -fsSL https://raw.githubusercontent.com/mrzorvixofficial-bit/Zorvix-Panel-V1/main/public/node.sh -o /tmp/zorvix-node.sh && sudo bash /tmp/zorvix-node.sh --panel "<PANEL_URL>" --id "<NODE_ID>" --token "<NODE_TOKEN>" --port 6768
 ```
 
 Once the node turns **Online** in the panel, you can create and assign Docker-based Minecraft or Node.js/Python servers on it.

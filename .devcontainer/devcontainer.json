@@ -1,0 +1,14 @@
+{
+  "name": "Zorvix Panel v1",
+  "forwardPorts": [6767, 6768],
+  "portsAttributes": {
+    "6767": {
+      "label": "Zorvix Panel",
+      "onAutoForward": "openPreview"
+    },
+    "6768": {
+      "label": "Zorvix Node Agent",
+      "onAutoForward": "silent"
+    }
+  }
+}

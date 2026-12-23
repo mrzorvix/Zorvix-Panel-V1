@@ -12,32 +12,65 @@ PORT=6768
 NODE_DOMAIN=""
 CF_TOKEN=""
 AUTO_YES="${AUTO_YES:-false}"
+IS_CODESPACE="false"
+if [ -n "${CODESPACE_NAME:-}" ] || [ "${CODESPACES:-}" = "true" ]; then
+  IS_CODESPACE="true"
+fi
+
+TTY_DEV=""
+if ( : <> /dev/tty ) 2>/dev/null; then
+  TTY_DEV="/dev/tty"
+fi
+
+is_interactive() {
+  [ -n "$TTY_DEV" ] || [ -t 0 ]
+}
+
+prompt_print() {
+  if [ -n "$TTY_DEV" ]; then
+    printf "%s" "$1" > "$TTY_DEV"
+  else
+    printf "%s" "$1" >&2
+  fi
+}
 
 pace() {
   if [ "${FAST_INSTALL:-0}" != "1" ]; then
-    sleep "${1:-0.7}"
+    sleep "${1:-0.6}"
   fi
 }
 
 step() {
   echo "[+] $1"
-  pace "${2:-0.7}"
-}
-
-has_tty() {
-  [ -t 0 ] || [ -r /dev/tty ]
+  pace "${2:-0.6}"
 }
 
 ask() {
   local prompt="$1"
   local default="${2:-}"
   local var=""
+
+  if ! is_interactive; then
+    printf "%s" "$default"
+    return 0
+  fi
+
   if [ -n "$default" ]; then
-    read -r -p "$prompt [$default]: " var < /dev/tty
-    echo "${var:-$default}"
+    prompt_print "${prompt} [${default}]: "
   else
-    read -r -p "$prompt: " var < /dev/tty
-    echo "$var"
+    prompt_print "${prompt}: "
+  fi
+
+  if [ -n "$TTY_DEV" ]; then
+    IFS= read -r var < "$TTY_DEV" || exit 1
+  else
+    IFS= read -r var || exit 1
+  fi
+
+  if [ -z "$var" ] && [ -n "$default" ]; then
+    printf "%s" "$default"
+  else
+    printf "%s" "$var"
   fi
 }
 
@@ -61,17 +94,18 @@ while [[ "$#" -gt 0 ]]; do
   shift
 done
 
+echo ""
 echo "============================================"
 echo "     Zorvix Panel — Node Setup (v1)         "
 echo "============================================"
 echo ""
 
-if [ "$EUID" -ne 0 ]; then
+if [ "$EUID" -ne 0 ] && [ "$IS_CODESPACE" != "true" ]; then
   echo "[!] Please run this installer as root (use sudo)."
   exit 1
 fi
 
-if [ "$AUTO_YES" != "true" ] && has_tty; then
+if [ "$AUTO_YES" != "true" ] && is_interactive; then
   CONFIRM="$(ask "Wanna install Zorvix Node? (yes/no)" "yes")"
   case "$(echo "$CONFIRM" | tr '[:upper:]' '[:lower:]')" in
     y|yes) ;;
@@ -84,17 +118,17 @@ if [ "$AUTO_YES" != "true" ] && has_tty; then
   echo ""
 fi
 
-# Prompt interactively if connection flags were omitted
-if [ -z "$PANEL_URL" ] && has_tty; then
+# Prompt one-by-one if connection flags were omitted
+if [ -z "$PANEL_URL" ] && is_interactive; then
   PANEL_URL="$(ask "panel url (eg https://panel.zorvix.com)")"
 fi
-if [ -z "$NODE_ID" ] && has_tty; then
+if [ -z "$NODE_ID" ] && is_interactive; then
   NODE_ID="$(ask "node id")"
 fi
-if [ -z "$NODE_TOKEN" ] && has_tty; then
+if [ -z "$NODE_TOKEN" ] && is_interactive; then
   NODE_TOKEN="$(ask "node token")"
 fi
-if [ -z "$NODE_DOMAIN" ] && [ "$AUTO_YES" != "true" ] && has_tty; then
+if [ -z "$NODE_DOMAIN" ] && [ "$AUTO_YES" != "true" ] && is_interactive; then
   RAW_DOMAIN="$(ask "node domain (optional / leave blank and enter)")"
   NODE_DOMAIN="$(clean_domain "$RAW_DOMAIN")"
 fi
@@ -102,12 +136,11 @@ fi
 if [ -z "$PANEL_URL" ] || [ -z "$NODE_ID" ] || [ -z "$NODE_TOKEN" ]; then
   echo "[!] Missing required connection details."
   echo "Usage:"
-  echo "  curl -fsSL \"<PANEL_URL>/node.sh\" | sudo bash -s -- \\"
+  echo "  curl -fsSL \"<PANEL_URL>/node.sh\" -o /tmp/node.sh && sudo bash /tmp/node.sh \\"
   echo "    --panel \"<PANEL_URL>\" --id \"<NODE_ID>\" --token \"<NODE_TOKEN>\" [--port 6768] [--domain node.example.com]"
   exit 1
 fi
 
-# Strip trailing slash from PANEL_URL
 PANEL_URL="${PANEL_URL%/}"
 
 echo ""
@@ -120,55 +153,56 @@ if [ -n "$NODE_DOMAIN" ]; then
 fi
 echo "--------------------------------------------"
 echo ""
-pace 0.9
+pace 0.7
 
-step "Initializing Zorvix Node agent..." 0.8
+step "Initializing Zorvix Node agent..." 0.7
 
-# Install curl & ca-certificates if missing
-if command -v apt-get &> /dev/null; then
-  step "Installing system prerequisites..." 0.6
+if command -v apt-get &> /dev/null && [ "$EUID" -eq 0 ]; then
+  step "Installing system prerequisites..." 0.5
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq
-  apt-get install -y -qq curl ca-certificates >/dev/null
+  apt-get update -qq || true
+  apt-get install -y -qq curl ca-certificates >/dev/null || true
 fi
 
-# Install Docker if missing
 if ! command -v docker &> /dev/null; then
-  step "Installing Docker engine..." 0.8
-  curl -fsSL https://get.docker.com | sh
-  systemctl enable docker >/dev/null 2>&1 || true
-  systemctl start docker >/dev/null 2>&1 || true
+  if [ "$IS_CODESPACE" = "true" ]; then
+    echo "[!] Docker not found in Codespaces — skipping Docker engine install."
+  else
+    step "Installing Docker engine..." 0.7
+    curl -fsSL https://get.docker.com | sh || echo "[!] Docker install warning."
+    if command -v systemctl &> /dev/null; then
+      systemctl enable docker >/dev/null 2>&1 || true
+      systemctl start docker >/dev/null 2>&1 || true
+    fi
+  fi
 else
-  step "Docker is already installed." 0.5
+  step "Docker is already installed." 0.4
 fi
 
-# Install Node.js 20 LTS if missing or too old
 NODE_MAJOR=0
 if command -v node &> /dev/null; then
   NODE_MAJOR=$(node -v | sed 's/v//' | cut -d. -f1)
 fi
 if [ "$NODE_MAJOR" -lt 18 ]; then
-  step "Installing Node.js 20 LTS..." 0.8
+  step "Installing Node.js 20 LTS..." 0.7
   curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
   apt-get install -y -qq nodejs >/dev/null
 else
-  step "Node.js $(node -v) is already installed." 0.5
+  step "Node.js $(node -v) is already installed." 0.4
 fi
 
-# Install PM2 if missing
 if ! command -v pm2 &> /dev/null; then
-  step "Installing PM2 process manager..." 0.7
+  step "Installing PM2 process manager..." 0.6
   npm install -g pm2 >/dev/null
 else
-  step "PM2 is already installed." 0.5
+  step "PM2 is already installed." 0.4
 fi
 
-# Create Zorvix Node directory
 INSTALL_DIR="/opt/zorvix-node"
 mkdir -p "$INSTALL_DIR"
 cd "$INSTALL_DIR"
 
-step "Writing Zorvix Node daemon files..." 0.7
+step "Writing Zorvix Node daemon files..." 0.6
 
 cat << 'PKGEOF' > package.json
 {
@@ -302,7 +336,6 @@ app.get('/health', (req, res) => {
   res.json({ ok: true, nodeId: NODE_ID, version: 'v1', ...collectMetrics() });
 });
 
-// Bearer token guard for Docker daemon proxy
 app.use((req, res, next) => {
   const auth = req.headers.authorization;
   if (!auth || auth !== `Bearer ${NODE_TOKEN}`) {
@@ -328,7 +361,7 @@ app.listen(PORT, '0.0.0.0', async () => {
 });
 AGENTEOF
 
-step "Installing agent dependencies..." 0.7
+step "Installing agent dependencies..." 0.6
 npm install --production --no-audit --no-fund
 
 cat << ENVEOF > .env
@@ -340,9 +373,8 @@ NODE_DOMAIN=$NODE_DOMAIN
 ENVEOF
 chmod 600 .env
 
-# Optional Nginx reverse proxy for Node domain
-if [ -n "$NODE_DOMAIN" ] && command -v apt-get &> /dev/null; then
-  step "Configuring Nginx reverse proxy for $NODE_DOMAIN..." 0.8
+if [ -n "$NODE_DOMAIN" ] && [ "$IS_CODESPACE" != "true" ] && command -v apt-get &> /dev/null && [ "$EUID" -eq 0 ]; then
+  step "Configuring Nginx reverse proxy for $NODE_DOMAIN..." 0.7
   apt-get install -y -qq nginx certbot python3-certbot-nginx >/dev/null
   cat << NGINXEOF > /etc/nginx/sites-available/zorvix-node
 server {
@@ -365,14 +397,16 @@ server {
 }
 NGINXEOF
   ln -sf /etc/nginx/sites-available/zorvix-node /etc/nginx/sites-enabled/zorvix-node
-  nginx -t && systemctl enable nginx >/dev/null 2>&1 && systemctl reload nginx
-  if ! certbot --nginx -d "$NODE_DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect; then
-    echo "[!] Node SSL skipped — point DNS A record for $NODE_DOMAIN to this VPS IP, then run: sudo certbot --nginx -d $NODE_DOMAIN"
+  if command -v systemctl &> /dev/null && nginx -t; then
+    systemctl enable nginx >/dev/null 2>&1 || true
+    systemctl reload nginx >/dev/null 2>&1 || true
+    if ! certbot --nginx -d "$NODE_DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect; then
+      echo "[!] Node SSL skipped — point DNS A record for $NODE_DOMAIN to this VPS IP, then run: sudo certbot --nginx -d $NODE_DOMAIN"
+    fi
   fi
 fi
 
-# Firewall port allowance
-if command -v ufw &> /dev/null && ufw status | grep -q "Status: active"; then
+if [ "$IS_CODESPACE" != "true" ] && command -v ufw &> /dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
   ufw allow "${PORT}/tcp" >/dev/null 2>&1 || true
   if [ -n "$NODE_DOMAIN" ]; then
     ufw allow 80/tcp >/dev/null 2>&1 || true
@@ -380,16 +414,17 @@ if command -v ufw &> /dev/null && ufw status | grep -q "Status: active"; then
   fi
 fi
 
-step "Starting zorvix-node service with PM2..." 0.8
+step "Starting zorvix-node service with PM2..." 0.7
 pm2 stop zorvix-node 2>/dev/null || true
 pm2 delete zorvix-node 2>/dev/null || true
 pm2 start agent.js --name zorvix-node
-pm2 save
-pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
+pm2 save >/dev/null 2>&1 || true
+if [ "$IS_CODESPACE" != "true" ] && command -v systemctl &> /dev/null; then
+  pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
+fi
 
-# Optional Cloudflare Tunnel
 if [ -n "$CF_TOKEN" ]; then
-  step "Installing cloudflared tunnel..." 0.7
+  step "Installing cloudflared tunnel..." 0.6
   if ! command -v cloudflared &> /dev/null; then
     curl -fsSL --output cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
     dpkg -i cloudflared.deb
@@ -398,7 +433,7 @@ if [ -n "$CF_TOKEN" ]; then
   cloudflared service install "$CF_TOKEN" || true
 fi
 
-step "Waiting for node registration heartbeat..." 1.2
+step "Waiting for node registration heartbeat..." 1.0
 
 echo ""
 echo "============================================"
