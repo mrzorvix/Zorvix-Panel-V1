@@ -1,5 +1,5 @@
 #!/bin/bash
-# Zorvix Panel — Remote VPS Node Installer & Auto-Connect Agent
+# Zorvix Panel v1 — Remote VPS Node Installer & Auto-Connect Agent
 # Installs Docker, Node.js 20, PM2, and the zorvix-node daemon,
 # then connects automatically to your Zorvix Panel so the node turns ONLINE.
 
@@ -9,7 +9,43 @@ PANEL_URL=""
 NODE_ID=""
 NODE_TOKEN=""
 PORT=6768
+NODE_DOMAIN=""
 CF_TOKEN=""
+AUTO_YES="${AUTO_YES:-false}"
+
+pace() {
+  if [ "${FAST_INSTALL:-0}" != "1" ]; then
+    sleep "${1:-0.7}"
+  fi
+}
+
+step() {
+  echo "[+] $1"
+  pace "${2:-0.7}"
+}
+
+has_tty() {
+  [ -t 0 ] || [ -r /dev/tty ]
+}
+
+ask() {
+  local prompt="$1"
+  local default="${2:-}"
+  local var=""
+  if [ -n "$default" ]; then
+    read -r -p "$prompt [$default]: " var < /dev/tty
+    echo "${var:-$default}"
+  else
+    read -r -p "$prompt: " var < /dev/tty
+    echo "$var"
+  fi
+}
+
+clean_domain() {
+  local d="$1"
+  d="$(echo "$d" | tr '[:upper:]' '[:lower:]' | sed -E 's#^https?://##; s#/.*$##; s#^[[:space:]]+##; s#[[:space:]]+$##')"
+  echo "$d"
+}
 
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
@@ -17,7 +53,9 @@ while [[ "$#" -gt 0 ]]; do
     --id) NODE_ID="$2"; shift ;;
     --token) NODE_TOKEN="$2"; shift ;;
     -p|--port) PORT="$2"; shift ;;
+    -d|--domain) NODE_DOMAIN="$(clean_domain "$2")"; shift ;;
     -c|--cf-token) CF_TOKEN="$2"; shift ;;
+    -y|--yes) AUTO_YES="true" ;;
     *) echo "[!] Unknown option: $1"; exit 1 ;;
   esac
   shift
@@ -26,41 +64,82 @@ done
 echo "============================================"
 echo "     Zorvix Panel — Node Setup (v1)         "
 echo "============================================"
+echo ""
 
 if [ "$EUID" -ne 0 ]; then
   echo "[!] Please run this installer as root (use sudo)."
   exit 1
 fi
 
+if [ "$AUTO_YES" != "true" ] && has_tty; then
+  CONFIRM="$(ask "Wanna install Zorvix Node? (yes/no)" "yes")"
+  case "$(echo "$CONFIRM" | tr '[:upper:]' '[:lower:]')" in
+    y|yes) ;;
+    *)
+      echo ""
+      echo "[!] Node installation cancelled."
+      exit 0
+      ;;
+  esac
+  echo ""
+fi
+
+# Prompt interactively if connection flags were omitted
+if [ -z "$PANEL_URL" ] && has_tty; then
+  PANEL_URL="$(ask "panel url (eg https://panel.zorvix.com)")"
+fi
+if [ -z "$NODE_ID" ] && has_tty; then
+  NODE_ID="$(ask "node id")"
+fi
+if [ -z "$NODE_TOKEN" ] && has_tty; then
+  NODE_TOKEN="$(ask "node token")"
+fi
+if [ -z "$NODE_DOMAIN" ] && [ "$AUTO_YES" != "true" ] && has_tty; then
+  RAW_DOMAIN="$(ask "node domain (optional / leave blank and enter)")"
+  NODE_DOMAIN="$(clean_domain "$RAW_DOMAIN")"
+fi
+
 if [ -z "$PANEL_URL" ] || [ -z "$NODE_ID" ] || [ -z "$NODE_TOKEN" ]; then
-  echo "[!] Missing required connection flags."
+  echo "[!] Missing required connection details."
   echo "Usage:"
   echo "  curl -fsSL \"<PANEL_URL>/node.sh\" | sudo bash -s -- \\"
-  echo "    --panel \"<PANEL_URL>\" --id \"<NODE_ID>\" --token \"<NODE_TOKEN>\" [--port 6768]"
+  echo "    --panel \"<PANEL_URL>\" --id \"<NODE_ID>\" --token \"<NODE_TOKEN>\" [--port 6768] [--domain node.example.com]"
   exit 1
 fi
 
 # Strip trailing slash from PANEL_URL
 PANEL_URL="${PANEL_URL%/}"
 
-echo "[+] Panel URL : $PANEL_URL"
-echo "[+] Node ID   : $NODE_ID"
-echo "[+] Node Port : $PORT"
+echo ""
+echo "--------------------------------------------"
+echo "  Panel URL : $PANEL_URL"
+echo "  Node ID   : $NODE_ID"
+echo "  Node Port : $PORT"
+if [ -n "$NODE_DOMAIN" ]; then
+  echo "  Domain    : $NODE_DOMAIN"
+fi
+echo "--------------------------------------------"
+echo ""
+pace 0.9
+
+step "Initializing Zorvix Node agent..." 0.8
 
 # Install curl & ca-certificates if missing
 if command -v apt-get &> /dev/null; then
+  step "Installing system prerequisites..." 0.6
+  export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
   apt-get install -y -qq curl ca-certificates >/dev/null
 fi
 
 # Install Docker if missing
 if ! command -v docker &> /dev/null; then
-  echo "[+] Installing Docker..."
+  step "Installing Docker engine..." 0.8
   curl -fsSL https://get.docker.com | sh
   systemctl enable docker >/dev/null 2>&1 || true
   systemctl start docker >/dev/null 2>&1 || true
 else
-  echo "[+] Docker is already installed."
+  step "Docker is already installed." 0.5
 fi
 
 # Install Node.js 20 LTS if missing or too old
@@ -69,25 +148,27 @@ if command -v node &> /dev/null; then
   NODE_MAJOR=$(node -v | sed 's/v//' | cut -d. -f1)
 fi
 if [ "$NODE_MAJOR" -lt 18 ]; then
-  echo "[+] Installing Node.js 20 LTS..."
+  step "Installing Node.js 20 LTS..." 0.8
   curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-  apt-get install -y nodejs
+  apt-get install -y -qq nodejs >/dev/null
 else
-  echo "[+] Node.js $(node -v) is already installed."
+  step "Node.js $(node -v) is already installed." 0.5
 fi
 
 # Install PM2 if missing
 if ! command -v pm2 &> /dev/null; then
-  echo "[+] Installing PM2..."
+  step "Installing PM2 process manager..." 0.7
   npm install -g pm2 >/dev/null
 else
-  echo "[+] PM2 is already installed."
+  step "PM2 is already installed." 0.5
 fi
 
 # Create Zorvix Node directory
 INSTALL_DIR="/opt/zorvix-node"
 mkdir -p "$INSTALL_DIR"
 cd "$INSTALL_DIR"
+
+step "Writing Zorvix Node daemon files..." 0.7
 
 cat << 'PKGEOF' > package.json
 {
@@ -247,7 +328,7 @@ app.listen(PORT, '0.0.0.0', async () => {
 });
 AGENTEOF
 
-echo "[+] Installing agent dependencies..."
+step "Installing agent dependencies..." 0.7
 npm install --production --no-audit --no-fund
 
 cat << ENVEOF > .env
@@ -255,10 +336,51 @@ PANEL_URL=$PANEL_URL
 NODE_ID=$NODE_ID
 NODE_TOKEN=$NODE_TOKEN
 PORT=$PORT
+NODE_DOMAIN=$NODE_DOMAIN
 ENVEOF
 chmod 600 .env
 
-echo "[+] Starting zorvix-node service with PM2..."
+# Optional Nginx reverse proxy for Node domain
+if [ -n "$NODE_DOMAIN" ] && command -v apt-get &> /dev/null; then
+  step "Configuring Nginx reverse proxy for $NODE_DOMAIN..." 0.8
+  apt-get install -y -qq nginx certbot python3-certbot-nginx >/dev/null
+  cat << NGINXEOF > /etc/nginx/sites-available/zorvix-node
+server {
+    listen 80;
+    listen [::]:80;
+    server_name ${NODE_DOMAIN};
+
+    client_max_body_size 0;
+
+    location / {
+        proxy_pass http://127.0.0.1:${PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+}
+NGINXEOF
+  ln -sf /etc/nginx/sites-available/zorvix-node /etc/nginx/sites-enabled/zorvix-node
+  nginx -t && systemctl enable nginx >/dev/null 2>&1 && systemctl reload nginx
+  if ! certbot --nginx -d "$NODE_DOMAIN" --non-interactive --agree-tos --register-unsafely-without-email --redirect; then
+    echo "[!] Node SSL skipped — point DNS A record for $NODE_DOMAIN to this VPS IP, then run: sudo certbot --nginx -d $NODE_DOMAIN"
+  fi
+fi
+
+# Firewall port allowance
+if command -v ufw &> /dev/null && ufw status | grep -q "Status: active"; then
+  ufw allow "${PORT}/tcp" >/dev/null 2>&1 || true
+  if [ -n "$NODE_DOMAIN" ]; then
+    ufw allow 80/tcp >/dev/null 2>&1 || true
+    ufw allow 443/tcp >/dev/null 2>&1 || true
+  fi
+fi
+
+step "Starting zorvix-node service with PM2..." 0.8
 pm2 stop zorvix-node 2>/dev/null || true
 pm2 delete zorvix-node 2>/dev/null || true
 pm2 start agent.js --name zorvix-node
@@ -267,7 +389,7 @@ pm2 startup systemd -u root --hp /root >/dev/null 2>&1 || true
 
 # Optional Cloudflare Tunnel
 if [ -n "$CF_TOKEN" ]; then
-  echo "[+] Installing cloudflared..."
+  step "Installing cloudflared tunnel..." 0.7
   if ! command -v cloudflared &> /dev/null; then
     curl -fsSL --output cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
     dpkg -i cloudflared.deb
@@ -276,15 +398,18 @@ if [ -n "$CF_TOKEN" ]; then
   cloudflared service install "$CF_TOKEN" || true
 fi
 
-# Give agent 2 seconds to register with the panel
-sleep 2
+step "Waiting for node registration heartbeat..." 1.2
 
+echo ""
 echo "============================================"
 echo "   Zorvix Node Connected & Running!         "
 echo "============================================"
 echo "  Node ID   : $NODE_ID"
 echo "  Panel     : $PANEL_URL"
 echo "  Port      : $PORT"
+if [ -n "$NODE_DOMAIN" ]; then
+  echo "  Domain    : $NODE_DOMAIN"
+fi
 echo "  Status    : pm2 status zorvix-node"
 echo "  Logs      : pm2 logs zorvix-node"
 echo "============================================"

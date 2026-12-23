@@ -36,6 +36,7 @@ router.get("/settings", async (_req, res) => {
     enableTutorial: settings.enableTutorial !== undefined ? settings.enableTutorial : true,
     enableRegistration: settings.enableRegistration !== undefined ? settings.enableRegistration : true,
     theme: settings.theme || "purple",
+    customAccentColor: settings.customAccentColor || "",
     defaultRuntime: "docker",
     panelPort: process.env.PORT || "6767"
   });

@@ -252,7 +252,7 @@ router.put("/settings", async (req, res) => {
   if(user.role !== "admin" && user.role !== "owner") return res.status(403).json({ error: "Forbidden"});
   const { 
     panelName, panelLogo, panelBackgroundImage, panelBackgroundBlur, 
-    enablePlayit, enableTutorial, enableRegistration, theme
+    enablePlayit, enableTutorial, enableRegistration, theme, customAccentColor
   } = req.body;
   const settings = await readJSON("settings.json") || {};
   if (panelName !== undefined) {
@@ -284,6 +284,14 @@ router.put("/settings", async (req, res) => {
   if (enableTutorial !== undefined) settings.enableTutorial = enableTutorial;
   if (enableRegistration !== undefined) settings.enableRegistration = enableRegistration;
   if (theme !== undefined) settings.theme = theme;
+  if (customAccentColor !== undefined) {
+    const val = typeof customAccentColor === "string" ? customAccentColor.trim() : "";
+    if (val === "" || /^#[0-9a-fA-F]{6}$/.test(val)) {
+      settings.customAccentColor = val;
+    } else {
+      return res.status(400).json({ error: "Custom accent color must be a valid 6-digit hex code (e.g. #9333ea)." });
+    }
+  }
   settings.defaultRuntime = "docker";
 
   delete settings.enableLoginAnimation;

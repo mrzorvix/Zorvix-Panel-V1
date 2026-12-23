@@ -56,6 +56,9 @@ export default function AdminSettingsPage(): React.ReactElement {
     enableRegistration,
     theme,
     setTheme,
+    customAccentColor,
+    setCustomAccentColor,
+    applyAccentTheme,
     fetchSettings,
   } = useSettings();
 
@@ -74,6 +77,7 @@ export default function AdminSettingsPage(): React.ReactElement {
   const [croppingType, setCroppingType] = useState<"logo" | "background" | null>(null);
   const [tempBgBlur, setTempBgBlur] = useState<number>(10);
   const [customBgUrlInput, setCustomBgUrlInput] = useState<string>("");
+  const [customHexInput, setCustomHexInput] = useState<string>(customAccentColor || "#9333ea");
   const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [adminUserNewPassword, setAdminUserNewPassword] = useState("");
   const [isCreatingUser, setIsCreatingUser] = useState(false);
@@ -97,7 +101,8 @@ export default function AdminSettingsPage(): React.ReactElement {
     setNewEnableTutorial(enableTutorial);
     setNewEnableRegistration(enableRegistration);
     setCustomBgUrlInput(panelBackgroundImage || "");
-  }, [panelName, panelBackgroundImage, enablePlayit, enableTutorial, enableRegistration]);
+    if (customAccentColor) setCustomHexInput(customAccentColor);
+  }, [panelName, panelBackgroundImage, enablePlayit, enableTutorial, enableRegistration, customAccentColor]);
 
   const fetchUsers = async () => {
     if (!user || (user.role !== "admin" && user.role !== "owner")) return;
@@ -579,33 +584,115 @@ export default function AdminSettingsPage(): React.ReactElement {
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-medium text-zinc-400 mb-2.5">Accent Color</label>
-                    <div className="flex flex-wrap gap-2.5">
-                      {[
-                        { name: "purple", color: "#9333ea" },
-                        { name: "red", color: "#ef4444" },
-                        { name: "blue", color: "#3b82f6" },
-                        { name: "orange", color: "#f97316" },
-                        { name: "green", color: "#10b981" },
-                        { name: "white", color: "#e4e4e7" },
-                      ].map((t) => (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-xs font-medium text-zinc-400 mb-2.5">Button &amp; Accent Color</label>
+                      <div className="flex flex-wrap gap-2.5">
+                        {[
+                          { name: "purple", color: "#9333ea" },
+                          { name: "blue", color: "#2563eb" },
+                          { name: "cyan", color: "#0891b2" },
+                          { name: "green", color: "#059669" },
+                          { name: "amber", color: "#d97706" },
+                          { name: "orange", color: "#ea580c" },
+                          { name: "red", color: "#dc2626" },
+                          { name: "pink", color: "#db2777" },
+                          { name: "white", color: "#e4e4e7" },
+                        ].map((t) => {
+                          const selected = !customAccentColor && theme === t.name;
+                          return (
+                            <button
+                              key={t.name}
+                              type="button"
+                              onClick={async () => {
+                                setCustomAccentColor("");
+                                setTheme(t.name);
+                                applyAccentTheme(t.name, "");
+                                try {
+                                  await axios.put("/api/system/settings", { theme: t.name, customAccentColor: "" });
+                                  showNotice(`Accent color set to ${t.name}.`);
+                                } catch (err: any) {
+                                  showNotice(err.response?.data?.error || "Failed to save color.", "error");
+                                }
+                              }}
+                              className={`w-9 h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
+                                selected ? "ring-2 ring-offset-2 ring-offset-[#111015] ring-white scale-105" : "opacity-80 hover:opacity-100"
+                              }`}
+                              style={{ backgroundColor: t.color }}
+                              title={t.name}
+                            >
+                              {selected && <Check size={14} className={t.name === "white" ? "text-zinc-900" : "text-white"} />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs text-zinc-500">Custom Color (Hex)</label>
+                      <div className="flex items-center gap-2">
+                        <label className="relative w-10 h-10 rounded-lg border border-white/[0.15] overflow-hidden cursor-pointer shrink-0" title="Pick custom color">
+                          <input
+                            type="color"
+                            value={/^#[0-9a-fA-F]{6}$/.test(customHexInput) ? customHexInput : "#9333ea"}
+                            onChange={(e) => {
+                              const hex = e.target.value;
+                              setCustomHexInput(hex);
+                              applyAccentTheme("custom", hex);
+                            }}
+                            className="absolute -inset-2 w-14 h-14 cursor-pointer border-0 bg-transparent"
+                          />
+                        </label>
+                        <input
+                          type="text"
+                          value={customHexInput}
+                          onChange={(e) => setCustomHexInput(e.target.value)}
+                          placeholder="#9333ea"
+                          maxLength={7}
+                          className="flex-1 !rounded-lg !bg-[#0b0a0e] !border-white/[0.1] !text-sm !font-mono !py-2"
+                        />
                         <button
-                          key={t.name}
+                          type="button"
                           onClick={async () => {
-                            setTheme(t.name);
-                            document.documentElement.setAttribute("data-theme", t.name);
-                            await axios.put("/api/system/settings", { theme: t.name });
+                            const hex = customHexInput.trim();
+                            if (!/^#[0-9a-fA-F]{6}$/.test(hex)) {
+                              showNotice("Enter a valid hex color like #22c55e.", "error");
+                              return;
+                            }
+                            setCustomAccentColor(hex);
+                            setTheme("custom");
+                            applyAccentTheme("custom", hex);
+                            try {
+                              await axios.put("/api/system/settings", { theme: "custom", customAccentColor: hex });
+                              showNotice(`Custom color ${hex} applied.`);
+                            } catch (err: any) {
+                              showNotice(err.response?.data?.error || "Failed to save custom color.", "error");
+                            }
                           }}
-                          className={`w-9 h-9 rounded-full flex items-center justify-center transition-transform cursor-pointer ${
-                            theme === t.name ? "ring-2 ring-offset-2 ring-offset-[#111015] ring-purple-400 scale-105" : "opacity-75 hover:opacity-100"
-                          }`}
-                          style={{ backgroundColor: t.color }}
-                          title={t.name}
+                          className="bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium px-3.5 py-2 rounded-lg cursor-pointer"
                         >
-                          {theme === t.name && <Check size={14} className={t.name === "white" ? "text-zinc-900" : "text-white"} />}
+                          Apply
                         </button>
-                      ))}
+                        {customAccentColor && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setCustomAccentColor("");
+                              setTheme("purple");
+                              setCustomHexInput("#9333ea");
+                              applyAccentTheme("purple", "");
+                              await axios.put("/api/system/settings", { theme: "purple", customAccentColor: "" });
+                              showNotice("Color reset to default.");
+                            }}
+                            className="bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-zinc-200 text-xs font-medium px-3 py-2 rounded-lg cursor-pointer"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-zinc-500">
+                        Updates buttons, active tabs, toggles, focus rings, and login accents across the panel.
+                      </p>
                     </div>
                   </div>
                 </div>

@@ -100,11 +100,11 @@
 
 .login-input:focus {
   background: #0b0a0e;
-  border-color: #9333ea;
+  border-color: var(--theme-600, #9333ea);
 }
 
 .login-button {
-  background: #9333ea;
+  background: var(--theme-600, #9333ea);
   color: #fff;
   border: none;
   padding: 0.8rem;
@@ -118,7 +118,7 @@
 }
 
 .login-button:hover {
-  background: #a855f7;
+  background: var(--theme-500, #a855f7);
 }
 
 .login-button:disabled {
